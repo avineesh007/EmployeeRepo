@@ -1,0 +1,155 @@
+
+# ==========================================================
+# Slingshot CI Pipeline
+# Build + Unit Tests + Test Reports + Deployment Artifact
+# ==========================================================
+
+trigger: none
+pr: none
+
+# Dynamic branch input from Slingshot CI Agent
+parameters:
+- name: branchName
+  displayName: Application Branch Name
+  type: string
+  default: main
+
+# Build Agent
+pool:
+  vmImage: 'ubuntu-latest'
+
+# Pipeline Variables
+variables:
+  buildConfiguration: 'Release'
+  dotnetVersion: '10.x'
+  testProject: 'tests/StudentManagement.UnitTests/StudentManagement.UnitTests.csproj'
+  artifactName: 'api-drop'
+
+steps:
+
+# ----------------------------------------------------------
+# 1. Checkout Pipeline Repository
+# ----------------------------------------------------------
+- checkout: self
+  clean: true
+  fetchDepth: 0
+  persistCredentials: true
+
+# ----------------------------------------------------------
+# 2. Checkout User Selected Application Branch
+# ----------------------------------------------------------
+- bash: |
+    set -e
+
+    echo "Fetching branch: $TARGET_BRANCH"
+
+    git fetch origin "refs/heads/$TARGET_BRANCH"
+    git checkout --force FETCH_HEAD
+
+    echo "Checked out branch successfully."
+    echo "Current commit:"
+    git log -1 --oneline
+
+  displayName: 'Checkout Requested Application Branch'
+  env:
+    TARGET_BRANCH: ${{ parameters.branchName }}
+
+# ----------------------------------------------------------
+# 3. Install .NET SDK
+# ----------------------------------------------------------
+- task: UseDotNet@2
+  displayName: 'Install .NET SDK'
+  inputs:
+    packageType: 'sdk'
+    version: '$(dotnetVersion)'
+
+# ----------------------------------------------------------
+# 4. Verify .NET SDK
+# ----------------------------------------------------------
+- script: dotnet --info
+  displayName: 'Verify .NET SDK'
+
+# ----------------------------------------------------------
+# 5. Restore NuGet Packages
+# ----------------------------------------------------------
+- task: DotNetCoreCLI@2
+  displayName: 'Restore NuGet Packages'
+  inputs:
+    command: 'restore'
+    projects: '**/*.sln'
+
+# ----------------------------------------------------------
+# 6. Build .NET Solution
+# ----------------------------------------------------------
+- task: DotNetCoreCLI@2
+  displayName: 'Build .NET Solution'
+  inputs:
+    command: 'build'
+    projects: '**/*.sln'
+    arguments: >
+      --configuration $(buildConfiguration)
+      --no-restore
+
+# ----------------------------------------------------------
+# 7. Execute Unit Tests
+# ----------------------------------------------------------
+- task: DotNetCoreCLI@2
+  displayName: 'Execute Unit Tests'
+  inputs:
+    command: 'test'
+    projects: '$(testProject)'
+    arguments: >
+      --configuration $(buildConfiguration)
+      --logger "trx;LogFileName=StudentManagement.Tests.trx"
+      --results-directory "$(Agent.TempDirectory)/TestResults"
+      --verbosity normal
+    publishTestResults: false
+
+# ----------------------------------------------------------
+# 8. Publish Unit Test Results
+# ----------------------------------------------------------
+- task: PublishTestResults@2
+  displayName: 'Publish Unit Test Results'
+  condition: succeededOrFailed()
+  inputs:
+    testResultsFormat: 'VSTest'
+    testResultsFiles: '**/*.trx'
+    searchFolder: '$(Agent.TempDirectory)/TestResults'
+    mergeTestResults: true
+    failTaskOnFailedTests: true
+    testRunTitle: 'StudentManagement Unit Tests'
+
+# ----------------------------------------------------------
+# 9. Publish .NET Web API
+# ----------------------------------------------------------
+- task: DotNetCoreCLI@2
+  displayName: 'Publish .NET API'
+  inputs:
+    command: 'publish'
+    publishWebProjects: true
+    arguments: >
+      --configuration $(buildConfiguration)
+      --output $(Build.ArtifactStagingDirectory)/publish
+    zipAfterPublish: false
+
+# ----------------------------------------------------------
+# 10. Create Deployment ZIP
+# ----------------------------------------------------------
+- task: ArchiveFiles@2
+  displayName: 'Create Deployment ZIP'
+  inputs:
+    rootFolderOrFile: '$(Build.ArtifactStagingDirectory)/publish'
+    includeRootFolder: false
+    archiveType: 'zip'
+    archiveFile: '$(Build.ArtifactStagingDirectory)/api.zip'
+    replaceExistingArchive: true
+
+# ----------------------------------------------------------
+# 11. Publish Artifact for CD Pipeline
+# ----------------------------------------------------------
+- task: PublishPipelineArtifact@1
+  displayName: 'Publish Deployment Artifact'
+  inputs:
+    targetPath: '$(Build.ArtifactStagingDirectory)/api.zip'
+    artifact: '$(artifactName)'
+    publishLocation: 'pipeline'
