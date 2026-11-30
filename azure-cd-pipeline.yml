@@ -1,0 +1,73 @@
+
+# ==========================================================
+# Slingshot CD Pipeline
+# Download CI Artifact + Deploy to Azure App Service
+# ==========================================================
+
+trigger: none
+pr: none
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  azureServiceConnection: 'SC-StudentManagement-Azure'
+  appServiceName: 'studentmanagement'
+  resourceGroupName: 'rg-employee-poc'
+  artifactName: 'api-drop'
+
+steps:
+
+# 1. Download artifact from successful CI pipeline
+- task: DownloadPipelineArtifact@2
+  displayName: 'Download CI Deployment Artifact'
+  inputs:
+    buildType: 'specific'
+    project: 'SLDC'
+    definition: 'REPLACE_WITH_CI_PIPELINE_ID'
+    buildVersionToDownload: 'latest'
+    artifactName: '$(artifactName)'
+    targetPath: '$(Pipeline.Workspace)/api-drop'
+
+# 2. Extract deployment ZIP
+- task: ExtractFiles@1
+  displayName: 'Extract Deployment Package'
+  inputs:
+    archiveFilePatterns: '$(Pipeline.Workspace)/api-drop/api.zip'
+    destinationFolder: '$(Pipeline.Workspace)/deployment'
+    cleanDestinationFolder: true
+
+# 3. Deploy to Azure App Service
+- task: AzureWebApp@1
+  displayName: 'Deploy to Azure App Service'
+  inputs:
+    azureSubscription: '$(azureServiceConnection)'
+    appType: 'webAppLinux'
+    appName: '$(appServiceName)'
+    package: '$(Pipeline.Workspace)/api-drop/api.zip'
+    deploymentMethod: 'zipDeploy'
+
+# 4. Verify deployment
+- bash: |
+    set -e
+
+    URL="https://$(appServiceName).azurewebsites.net"
+
+    echo "Checking application: $URL"
+
+    for i in {1..12}; do
+      STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$URL" || true)
+
+      echo "Attempt $i: HTTP $STATUS"
+
+      if [ "$STATUS" -ge 200 ] && [ "$STATUS" -lt 500 ]; then
+        echo "Application is responding."
+        exit 0
+      fi
+
+      sleep 10
+    done
+
+    echo "Application health check failed."
+    exit 1
+  displayName: 'Verify Application Deployment'
