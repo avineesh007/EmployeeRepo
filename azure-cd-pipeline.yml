@@ -1,43 +1,94 @@
 
 # ==========================================================
 # Slingshot CD Pipeline
-# Download CI Artifact + Deploy to Azure App Service
+# Download Exact CI Artifact + Deploy + Verify
 # ==========================================================
 
 trigger: none
 pr: none
 
+# ----------------------------------------------------------
+# CI Run ID received from Slingshot CD Agent
+# ----------------------------------------------------------
+parameters:
+- name: ciRunId
+  displayName: CI Pipeline Run ID
+  type: string
+  default: ''
+
+# ----------------------------------------------------------
+# Build Agent
+# ----------------------------------------------------------
 pool:
   vmImage: ubuntu-latest
 
+# ----------------------------------------------------------
+# Pipeline Variables
+# ----------------------------------------------------------
 variables:
   azureServiceConnection: 'SC-StudentManagement-Azure'
   appServiceName: 'studentmanagement'
   resourceGroupName: 'rg-employee-poc'
   artifactName: 'api-drop'
+  ciProject: 'SLDC'
+  ciPipelineDefinition: '3'
 
 steps:
 
-# 1. Download artifact from successful CI pipeline
+# ----------------------------------------------------------
+# 1. Validate CI Run ID
+# ----------------------------------------------------------
+- bash: |
+    set -e
+
+    if [ -z "$CI_RUN_ID" ]; then
+      echo "ERROR: CI Run ID was not provided."
+      exit 1
+    fi
+
+    echo "Deploying artifact from CI Run ID: $CI_RUN_ID"
+  displayName: 'Validate CI Run ID'
+  env:
+    CI_RUN_ID: ${{ parameters.ciRunId }}
+
+# ----------------------------------------------------------
+# 2. Download Artifact From Exact CI Run
+# ----------------------------------------------------------
 - task: DownloadPipelineArtifact@2
-  displayName: 'Download CI Deployment Artifact'
+  displayName: 'Download Exact CI Deployment Artifact'
   inputs:
     buildType: 'specific'
-    project: 'SLDC'
-    definition: '3'
-    buildVersionToDownload: 'latest'
+    project: '$(ciProject)'
+    definition: '$(ciPipelineDefinition)'
+    buildVersionToDownload: 'specific'
+    buildId: '${{ parameters.ciRunId }}'
     artifactName: '$(artifactName)'
     targetPath: '$(Pipeline.Workspace)/api-drop'
+    allowPartiallySucceededBuilds: false
+    allowFailedBuilds: false
 
-# 2. Extract deployment ZIP
-- task: ExtractFiles@1
-  displayName: 'Extract Deployment Package'
-  inputs:
-    archiveFilePatterns: '$(Pipeline.Workspace)/api-drop/api.zip'
-    destinationFolder: '$(Pipeline.Workspace)/deployment'
-    cleanDestinationFolder: true
+# ----------------------------------------------------------
+# 3. Validate Deployment Package
+# ----------------------------------------------------------
+- bash: |
+    set -e
 
-# 3. Deploy to Azure App Service
+    PACKAGE="$(Pipeline.Workspace)/api-drop/api.zip"
+
+    echo "Checking deployment package..."
+
+    if [ ! -f "$PACKAGE" ]; then
+      echo "ERROR: api.zip not found."
+      exit 1
+    fi
+
+    echo "Deployment package found."
+    ls -lh "$PACKAGE"
+  displayName: 'Validate Deployment Package'
+
+# ----------------------------------------------------------
+# 4. Deploy to Azure App Service
+# ----------------------------------------------------------
 - task: AzureWebApp@1
   displayName: 'Deploy to Azure App Service'
   inputs:
@@ -47,7 +98,9 @@ steps:
     package: '$(Pipeline.Workspace)/api-drop/api.zip'
     deploymentMethod: 'zipDeploy'
 
-# 4. Verify deployment
+# ----------------------------------------------------------
+# 5. Verify Application Deployment
+# ----------------------------------------------------------
 - bash: |
     set -e
 
@@ -55,19 +108,39 @@ steps:
 
     echo "Checking application: $URL"
 
-    for i in {1..12}; do
-      STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$URL" || true)
+    for i in {1..18}; do
+
+      STATUS=$(curl -s -o /dev/null \
+        -w "%{http_code}" \
+        --max-time 15 "$URL" || true)
 
       echo "Attempt $i: HTTP $STATUS"
 
-      if [ "$STATUS" -ge 200 ] && [ "$STATUS" -lt 500 ]; then
-        echo "Application is responding."
+      if [[ "$STATUS" =~ ^[23][0-9][0-9]$ ]]; then
+        echo "SUCCESS: Application is responding."
         exit 0
       fi
 
       sleep 10
     done
 
-    echo "Application health check failed."
+    echo "ERROR: Application health check failed."
     exit 1
+
   displayName: 'Verify Application Deployment'
+
+# ----------------------------------------------------------
+# 6. Deployment Summary
+# ----------------------------------------------------------
+- bash: |
+    echo "=========================================="
+    echo "         DEPLOYMENT SUCCESSFUL"
+    echo "=========================================="
+    echo "CI Run ID: ${{ parameters.ciRunId }}"
+    echo "App Service: $(appServiceName)"
+    echo "Resource Group: $(resourceGroupName)"
+    echo "Artifact: $(artifactName)"
+    echo "URL: https://$(appServiceName).azurewebsites.net"
+    echo "=========================================="
+
+  displayName: 'Deployment Summary'
