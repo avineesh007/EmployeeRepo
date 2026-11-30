@@ -24,7 +24,7 @@ steps:
   inputs:
     buildType: 'specific'
     project: 'SLDC'
-    definition: 'REPLACE_WITH_CI_PIPELINE_ID'
+    definition: '3'
     buildVersionToDownload: 'latest'
     artifactName: '$(artifactName)'
     targetPath: '$(Pipeline.Workspace)/api-drop'
