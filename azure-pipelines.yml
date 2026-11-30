@@ -1,7 +1,7 @@
 
 # ==========================================================
 # Slingshot CI Pipeline
-# Build + Unit Tests + Test Reports + Deployment Artifact
+# Build + Unit Tests + Test Reports + SonarQube + Artifact
 # ==========================================================
 
 trigger: none
@@ -70,7 +70,22 @@ steps:
   displayName: 'Verify .NET SDK'
 
 # ----------------------------------------------------------
-# 5. Restore NuGet Packages
+# 5. SonarQube Cloud - Prepare Analysis
+# Main branch only
+# Must execute before Restore and Build
+# ----------------------------------------------------------
+- task: SonarCloudPrepare@4
+  displayName: 'SonarQube - Prepare Analysis'
+  condition: and(succeeded(), eq('${{ parameters.branchName }}', 'main'))
+  inputs:
+    SonarCloud: 'SonarCloud-Connection'
+    organization: 'avineesh007org'
+    scannerMode: 'dotnet'
+    projectKey: 'Avineesh007Org_EmployeeRepo'
+    projectName: 'EmployeeRepo'
+
+# ----------------------------------------------------------
+# 6. Restore NuGet Packages
 # ----------------------------------------------------------
 - task: DotNetCoreCLI@2
   displayName: 'Restore NuGet Packages'
@@ -79,7 +94,7 @@ steps:
     projects: '**/*.sln'
 
 # ----------------------------------------------------------
-# 6. Build .NET Solution
+# 7. Build .NET Solution
 # ----------------------------------------------------------
 - task: DotNetCoreCLI@2
   displayName: 'Build .NET Solution'
@@ -91,7 +106,7 @@ steps:
       --no-restore
 
 # ----------------------------------------------------------
-# 7. Execute Unit Tests
+# 8. Execute Unit Tests
 # ----------------------------------------------------------
 - task: DotNetCoreCLI@2
   displayName: 'Execute Unit Tests'
@@ -106,7 +121,24 @@ steps:
     publishTestResults: false
 
 # ----------------------------------------------------------
-# 8. Publish Unit Test Results
+# 9. SonarQube Cloud - Analyze Code
+# Main branch only
+# ----------------------------------------------------------
+- task: SonarCloudAnalyze@4
+  displayName: 'SonarQube - Code Analysis'
+  condition: and(succeeded(), eq('${{ parameters.branchName }}', 'main'))
+
+# ----------------------------------------------------------
+# 10. SonarQube Cloud - Publish Quality Gate
+# ----------------------------------------------------------
+- task: SonarCloudPublish@4
+  displayName: 'SonarQube - Publish Quality Gate'
+  condition: and(succeeded(), eq('${{ parameters.branchName }}', 'main'))
+  inputs:
+    pollingTimeoutSec: '300'
+
+# ----------------------------------------------------------
+# 11. Publish Unit Test Results
 # ----------------------------------------------------------
 - task: PublishTestResults@2
   displayName: 'Publish Unit Test Results'
@@ -120,7 +152,7 @@ steps:
     testRunTitle: 'StudentManagement Unit Tests'
 
 # ----------------------------------------------------------
-# 9. Publish .NET Web API
+# 12. Publish .NET Web API
 # ----------------------------------------------------------
 - task: DotNetCoreCLI@2
   displayName: 'Publish .NET API'
@@ -133,7 +165,7 @@ steps:
     zipAfterPublish: false
 
 # ----------------------------------------------------------
-# 10. Create Deployment ZIP
+# 13. Create Deployment ZIP
 # ----------------------------------------------------------
 - task: ArchiveFiles@2
   displayName: 'Create Deployment ZIP'
@@ -145,7 +177,7 @@ steps:
     replaceExistingArchive: true
 
 # ----------------------------------------------------------
-# 11. Publish Artifact for CD Pipeline
+# 14. Publish Artifact for CD Pipeline
 # ----------------------------------------------------------
 - task: PublishPipelineArtifact@1
   displayName: 'Publish Deployment Artifact'
