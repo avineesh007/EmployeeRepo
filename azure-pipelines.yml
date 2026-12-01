@@ -145,7 +145,32 @@ steps:
     testRunTitle: 'StudentManagement Unit Tests'
 
 # ----------------------------------------------------------
-# 10. Verify Code Coverage Files
+# 10. Run BDD Integration Tests
+# ----------------------------------------------------------
+- task: DotNetCoreCLI@2
+  displayName: 'Run BDD Tests'
+  inputs:
+    command: 'test'
+    projects: '**/StudentManagement.BddTests.csproj'
+    arguments: '--configuration Release --logger trx --results-directory $(Agent.TempDirectory)/BDDResults'
+    publishTestResults: false
+
+# ----------------------------------------------------------
+# 11. Publish BDD Test Results
+# ----------------------------------------------------------
+- task: PublishTestResults@2
+  displayName: 'Publish BDD Test Results'
+  condition: succeededOrFailed()
+  inputs:
+    testResultsFormat: 'VSTest'
+    testResultsFiles: '*.trx'
+    searchFolder: '$(Agent.TempDirectory)/BDDResults'
+    mergeTestResults: true
+    failTaskOnFailedTests: true
+    testRunTitle: 'BDD Integration Tests'
+
+# ----------------------------------------------------------
+# 12. Verify Code Coverage Files
 # ----------------------------------------------------------
 - bash: |
     echo "Searching for coverage reports..."
@@ -174,14 +199,14 @@ steps:
   displayName: 'Verify Coverage Reports'
 
 # ----------------------------------------------------------
-# 11. SonarQube Cloud - Analyze Code and Coverage
+# 13. SonarQube Cloud - Analyze Code and Coverage
 # ----------------------------------------------------------
 - task: SonarCloudAnalyze@4
   displayName: 'SonarQube - Code and Coverage Analysis'
   condition: and(succeeded(), eq('${{ parameters.branchName }}', 'main'))
 
 # ----------------------------------------------------------
-# 12. SonarQube Cloud - Publish Quality Gate
+# 14. SonarQube Cloud - Publish Quality Gate
 # ----------------------------------------------------------
 - task: SonarCloudPublish@4
   displayName: 'SonarQube - Publish Quality Gate'
@@ -190,7 +215,7 @@ steps:
     pollingTimeoutSec: '300'
 
 # ----------------------------------------------------------
-# 13. Publish Code Coverage in Azure DevOps
+# 15. Publish Code Coverage in Azure DevOps
 # ----------------------------------------------------------
 - task: PublishCodeCoverageResults@2
   displayName: 'Publish Code Coverage Report'
@@ -201,7 +226,7 @@ steps:
     failIfCoverageEmpty: true
 
 # ----------------------------------------------------------
-# 14. Publish .NET Web API
+# 16. Publish .NET Web API
 # ----------------------------------------------------------
 - task: DotNetCoreCLI@2
   displayName: 'Publish .NET API'
@@ -214,7 +239,7 @@ steps:
     zipAfterPublish: false
 
 # ----------------------------------------------------------
-# 15. Create Deployment ZIP
+# 17. Create Deployment ZIP
 # ----------------------------------------------------------
 - task: ArchiveFiles@2
   displayName: 'Create Deployment ZIP'
@@ -226,7 +251,7 @@ steps:
     replaceExistingArchive: true
 
 # ----------------------------------------------------------
-# 16. Publish Artifact for CD Pipeline
+# 18. Publish Artifact for CD Pipeline
 # ----------------------------------------------------------
 - task: PublishPipelineArtifact@1
   displayName: 'Publish Deployment Artifact'
