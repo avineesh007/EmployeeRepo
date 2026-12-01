@@ -1,0 +1,13 @@
+{
+  "profiles": {
+    "StudentManagement.Api": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "launchUrl": "",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "applicationUrl": "https://localhost:58571;http://localhost:58572"
+    }
+  }
+}
