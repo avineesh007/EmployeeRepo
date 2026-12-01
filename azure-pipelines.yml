@@ -4,7 +4,11 @@
 # Build + Unit Tests + Code Coverage + SonarQube + Artifact
 # ==========================================================
 
-trigger: none
+trigger:
+  branches:
+    include:
+      - main
+
 pr: none
 
 # Dynamic branch input from Slingshot CI Agent
