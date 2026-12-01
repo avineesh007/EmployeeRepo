@@ -104,7 +104,7 @@ steps:
 - bash: |
     set -e
 
-    URL="https://$(appServiceName).azurewebsites.net"
+    URL="https://studentmanagement-g8czbcc9d5dyh4bx.westus3-01.azurewebsites.net"
 
     echo "Checking application: $URL"
 
@@ -140,7 +140,7 @@ steps:
     echo "App Service: $(appServiceName)"
     echo "Resource Group: $(resourceGroupName)"
     echo "Artifact: $(artifactName)"
-    echo "URL: https://$(appServiceName).azurewebsites.net"
+    echo "URL: https://studentmanagement-g8czbcc9d5dyh4bx.westus3-01.azurewebsites.net"
     echo "=========================================="
 
   displayName: 'Deployment Summary'
