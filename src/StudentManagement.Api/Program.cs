@@ -21,8 +21,7 @@ builder.Services.AddScoped<IStudentService, StudentService>();
 var app = builder.Build();
 app.UseExceptionHandler();
 // Swagger UI is enabled in Development. The OpenAPI JSON endpoint is /swagger/v1/swagger.json.
-if (app.Environment.IsDevelopment())
-{
+
     app.UseSwagger();
     app.UseSwaggerUI(options =>
     {
@@ -31,7 +30,7 @@ if (app.Environment.IsDevelopment())
         // Open Swagger UI at the application root URL
         options.RoutePrefix = string.Empty;
     });
-}
+
 
 app.MapControllers();
 app.Run();
