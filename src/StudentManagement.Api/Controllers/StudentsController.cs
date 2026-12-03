@@ -13,7 +13,7 @@ public sealed class StudentsController(IStudentService service, ILogger<Students
     [ProducesResponseType(typeof(StudentResponse), StatusCodes.Status201Created)]
     public async Task<ActionResult<StudentResponse>> Create(CreateStudentRequest request, CancellationToken cancellationToken)
     {
-        try { var student = await service.CreateAsync(request, cancellationToken); return CreatedAtAction(nameof(GetById), new { studentId = student.StudentId }, student); }
+        try {  var student = await service.CreateAsync(request, cancellationToken); return CreatedAtAction(nameof(GetById), new { studentId = student.StudentId }, student); }
         catch (StudentAlreadyExistsException exception) { logger.LogInformation(exception, "Create rejected because student already exists"); return Conflict(new ProblemDetails { Title = "Student already exists", Status = StatusCodes.Status409Conflict }); }
     }
     [HttpGet]
